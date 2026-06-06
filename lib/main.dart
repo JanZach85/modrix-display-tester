@@ -197,6 +197,21 @@ try {
     );
   }
 
+  Future<void> _sendDiacriticsSample() {
+    return _runDisplayAction(
+      label: 'Test diakritiky',
+      buildBytes: () => _displayService.generateDisplayBytes(
+        const CustomerDisplayMessage(
+          line1: 'Čeština CP852',
+          line2: 'Příliš žluťoučký',
+          line3: 'kůň úpěl ďábelsky',
+          line4: 'ěščřžýáíéůúňťď',
+        ),
+        _config(),
+      ),
+    );
+  }
+
   Future<void> _sendIdle() {
     return _runDisplayAction(
       label: 'Uvítací text',
@@ -575,6 +590,11 @@ try {
                 onPressed: _busy ? null : _sendPaymentSample,
                 icon: const Icon(Icons.payments),
                 label: const Text('Platba EUR/CZK'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _sendDiacriticsSample,
+                icon: const Icon(Icons.text_fields),
+                label: const Text('Diakritika'),
               ),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _sendIdle,

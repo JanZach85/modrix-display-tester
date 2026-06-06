@@ -26,5 +26,6 @@ modrix_display_tester.exe
 - odeslat testovací zprávu na serial/COM, TCP nebo USB/soubor,
 - otestovat protokoly `cd5220`, `raw_text`, `raw_0x01`, `raw_0x0C`,
 - otestovat kódování `ascii`, `cp852`, `cp437`,
+- poslat samostatný test české diakritiky pro ověření CP852,
 - poslat vzor platby v cizí měně a uvítací text,
 - zobrazit HEX bajty, které se skutečně posílají do displeje.
