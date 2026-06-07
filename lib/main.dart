@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'core/display/customer_display_service.dart';
 import 'core/widgets/modrix_brand_mark.dart';
 
-const appVersion = '1.0.0';
+const appVersion = '1.0.1';
 
 void main() {
   runApp(const DisplayTesterApp());
