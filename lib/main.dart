@@ -45,6 +45,7 @@ class _DisplayTesterScreenState extends State<DisplayTesterScreen> {
   final _line2Controller = TextEditingController(text: 'TEST DISPLEJE');
   final _line3Controller = TextEditingController(text: 'CELKEM: 123.00 Kc');
   final _line4Controller = TextEditingController(text: 'DEKUJEME');
+  final _settingsScrollController = ScrollController();
   final _logs = <String>[];
 
   List<String> _ports = const <String>[];
@@ -75,6 +76,7 @@ class _DisplayTesterScreenState extends State<DisplayTesterScreen> {
     _line2Controller.dispose();
     _line3Controller.dispose();
     _line4Controller.dispose();
+    _settingsScrollController.dispose();
     super.dispose();
   }
 
@@ -312,26 +314,36 @@ try {
             children: [
               SizedBox(
                 width: 430,
-                child: ListView(
-                  children: [
-                    const Center(child: ModrixBrandMark(size: 64)),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Samostatný test zákaznického displeje',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Verze $appVersion',
-                      style: Theme.of(context).textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    _buildConnectionCard(),
-                    const SizedBox(height: 16),
-                    _buildMessageCard(),
-                  ],
+                child: Scrollbar(
+                  controller: _settingsScrollController,
+                  thumbVisibility: true,
+                  trackVisibility: true,
+                  interactive: true,
+                  thickness: 18,
+                  radius: const Radius.circular(12),
+                  child: ListView(
+                    controller: _settingsScrollController,
+                    padding: const EdgeInsets.only(right: 28),
+                    children: [
+                      const Center(child: ModrixBrandMark(size: 64)),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Samostatný test zákaznického displeje',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Verze $appVersion',
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 24),
+                      _buildConnectionCard(),
+                      const SizedBox(height: 16),
+                      _buildMessageCard(),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 20),
