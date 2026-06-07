@@ -1,7 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:libserialport/libserialport.dart';
 
 class CustomerDisplayException implements Exception {
   const CustomerDisplayException(this.message);
@@ -65,8 +64,6 @@ String _displayCurrency(String currency) {
 
 class CustomerDisplayService {
   static const int displayWidth = 20;
-  static const int _serialChunkSize = 4;
-  static const int _serialChunkDelayMs = 15;
 
   List<int> clearBytes(Map<String, dynamic> config) {
     if (_useRawTextProtocol(config)) return const <int>[];
@@ -186,53 +183,138 @@ class CustomerDisplayService {
       throw const CustomerDisplayException('COM port není vyplněný.');
     }
 
-    SerialPort? port;
-    SerialPortConfig? serialConfig;
-    try {
-      port = SerialPort(name);
-      if (!port.openWrite()) {
-        throw CustomerDisplayException(
-          'Port $name nejde otevřít: '
-          '${SerialPort.lastError?.message ?? 'neznámá chyba'}',
-        );
-      }
-      serialConfig = SerialPortConfig()
-        ..baudRate = _intConfig(config['baud_rate']) ?? 9600
-        ..bits = _intConfig(config['data_bits']) ?? 8
-        ..parity = _serialParity(config['parity']?.toString())
-        ..stopBits = _intConfig(config['stop_bits']) ?? 1
-        ..setFlowControl(SerialPortFlowControl.none)
-        ..rts = SerialPortRts.on
-        ..dtr = SerialPortDtr.on;
-      port.config = serialConfig;
-
-      var offset = 0;
-      while (offset < bytes.length) {
-        final end = (offset + _serialChunkSize).clamp(0, bytes.length);
-        final chunk = Uint8List.fromList(bytes.sublist(offset, end));
-        final written = port.write(chunk, timeout: 500);
-        if (written <= 0) break;
-        offset += written;
-        port.drain();
-        if (offset < bytes.length) {
-          await Future<void>.delayed(
-            const Duration(milliseconds: _serialChunkDelayMs),
-          );
-        }
-      }
-      if (offset != bytes.length) {
-        throw CustomerDisplayException(
-          'Na port $name se zapsalo jen $offset z ${bytes.length} bajtů.',
-        );
-      }
-      return true;
-    } on SerialPortError catch (e) {
-      throw CustomerDisplayException('Serial zápis selhal: $e');
-    } finally {
-      if (port?.isOpen ?? false) port?.close();
-      port?.dispose();
-      serialConfig?.dispose();
+    if (Platform.isWindows) {
+      return _sendViaWindowsSerial(name, bytes, config);
     }
+
+    throw const CustomerDisplayException(
+      'Serial zápis je v testeru podporovaný jen na Windows.',
+    );
+  }
+
+  Future<bool> _sendViaWindowsSerial(
+    String portName,
+    List<int> bytes,
+    Map<String, dynamic> config,
+  ) async {
+    final payload = base64Encode(bytes);
+    final baudRate = (_intConfig(config['baud_rate']) ?? 9600).toString();
+    final dataBits = (_intConfig(config['data_bits']) ?? 8).toString();
+    final parity = _serialParityName(config['parity']?.toString());
+    final stopBits = _serialStopBitsName(config['stop_bits']);
+
+    const script = r'''
+$ErrorActionPreference = "Stop"
+try {
+  $portName = $args[0]
+  $baudRate = [int]$args[1]
+  $dataBits = [int]$args[2]
+  $parityName = $args[3]
+  $stopBitsName = $args[4]
+  $payload = $args[5]
+
+  if ([string]::IsNullOrWhiteSpace($portName)) {
+    throw "COM port is empty."
+  }
+
+  $parity = [System.Enum]::Parse([System.IO.Ports.Parity], $parityName, $true)
+  $stopBits = [System.Enum]::Parse([System.IO.Ports.StopBits], $stopBitsName, $true)
+  $bytes = [Convert]::FromBase64String($payload)
+
+  $port = [System.IO.Ports.SerialPort]::new($portName, $baudRate, $parity, $dataBits, $stopBits)
+  $port.WriteTimeout = 1500
+  $port.ReadTimeout = 300
+  $port.Handshake = [System.IO.Ports.Handshake]::None
+  $port.DtrEnable = $true
+  $port.RtsEnable = $true
+
+  try {
+    $port.Open()
+    $port.Write($bytes, 0, $bytes.Length)
+    $port.BaseStream.Flush()
+    @{ ok = $true; port = $portName; bytes = $bytes.Length } | ConvertTo-Json -Compress
+  } finally {
+    if ($port -ne $null) {
+      if ($port.IsOpen) { $port.Close() }
+      $port.Dispose()
+    }
+  }
+} catch {
+  @{ ok = $false; error = $_.Exception.Message; type = $_.Exception.GetType().FullName } | ConvertTo-Json -Compress
+}
+''';
+
+    try {
+      final result = await Process.run(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          script,
+          portName,
+          baudRate,
+          dataBits,
+          parity,
+          stopBits,
+          payload,
+        ],
+      ).timeout(const Duration(seconds: 8));
+
+      final output = result.stdout.toString().trim();
+      if (output.isEmpty) {
+        final error = result.stderr.toString().trim();
+        throw CustomerDisplayException(
+          'Serial helper nevrátil výsledek${error.isEmpty ? '' : ': $error'}',
+        );
+      }
+      final decoded = jsonDecode(output) as Map<String, dynamic>;
+      if (decoded['ok'] == true) {
+        return true;
+      }
+      throw CustomerDisplayException(
+        'Serial zápis selhal: '
+        '${decoded['error']?.toString() ?? 'neznámá chyba'}',
+      );
+    } on TimeoutException {
+      throw const CustomerDisplayException(
+        'Serial zápis selhal: timeout helperu.',
+      );
+    } catch (e) {
+      if (e is CustomerDisplayException) rethrow;
+      throw CustomerDisplayException('Serial zápis selhal: $e');
+    }
+  }
+
+  static String _serialParityName(String? parity) {
+    switch (parity?.trim().toLowerCase()) {
+      case 'odd':
+      case 'o':
+        return 'Odd';
+      case 'even':
+      case 'e':
+        return 'Even';
+      default:
+        return 'None';
+    }
+  }
+
+  static String _serialStopBitsName(Object? value) {
+    final stopBits = _intConfig(value) ?? 1;
+    switch (stopBits) {
+      case 2:
+        return 'Two';
+      default:
+        return 'One';
+    }
+  }
+
+  static int? _intConfig(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
   }
 
   static String _protocol(Map<String, dynamic> config) {
@@ -397,24 +479,5 @@ class CustomerDisplayService {
       }
     }
     return bytes;
-  }
-
-  static int _serialParity(String? parity) {
-    switch (parity?.trim().toLowerCase()) {
-      case 'odd':
-      case 'o':
-        return SerialPortParity.odd;
-      case 'even':
-      case 'e':
-        return SerialPortParity.even;
-      default:
-        return SerialPortParity.none;
-    }
-  }
-
-  static int? _intConfig(Object? value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '');
   }
 }

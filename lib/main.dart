@@ -8,7 +8,7 @@ import 'core/display/customer_display_service.dart';
 import 'core/update/github_update_service.dart';
 import 'core/widgets/modrix_brand_mark.dart';
 
-const appVersion = '1.0.2';
+const appVersion = '1.0.3';
 
 void main() {
   runApp(const DisplayTesterApp());

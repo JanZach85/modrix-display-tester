@@ -3,10 +3,17 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
-flutter build windows --release @args
-
 $releaseDir = Join-Path $repoRoot "build\windows\x64\runner\Release"
 $distDir = Join-Path $repoRoot "build\dist\modrix_display_tester_windows"
+if (Test-Path $releaseDir) {
+    Remove-Item -LiteralPath $releaseDir -Recurse -Force
+}
+if (Test-Path $distDir) {
+    Remove-Item -LiteralPath $distDir -Recurse -Force
+}
+
+flutter build windows --release @args
+
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 Copy-Item -Path (Join-Path $releaseDir "*") -Destination $distDir -Recurse -Force
 
